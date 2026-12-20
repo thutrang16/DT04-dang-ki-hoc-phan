@@ -1,0 +1,36 @@
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Run setup.ps1}
+    ports: ["127.0.0.1:14333:1433"]
+    volumes: ["data:/var/opt/mssql"]
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=$$MSSQL_SA_PASSWORD /opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -b -Q 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+  init:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SQLCMDPASSWORD: ${MSSQL_SA_PASSWORD:?Run setup.ps1}
+      DB_PASSWORD: ${DB_PASSWORD:?Run setup.ps1}
+    volumes: ["./database/bootstrap:/bootstrap:ro"]
+    entrypoint: ["/bin/bash", "/bootstrap/init.sh"]
+  app:
+    build: .
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    environment:
+      DB_HOST: db
+      DB_USER: dt04_migrator
+      DB_PASSWORD: ${DB_PASSWORD:?Run setup.ps1}
+      DB_LOCAL_TRUST: "true"
+volumes:
+  data:
